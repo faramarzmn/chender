@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Store</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:var(--tg-theme-bg-color,#fff);--fg:var(--tg-theme-text-color,#111);
+  --hint:var(--tg-theme-hint-color,#7a7a7a);--card:var(--tg-theme-secondary-bg-color,#f2f2f5);
+  --btn:var(--tg-theme-button-color,#2481cc);--btnfg:var(--tg-theme-button-text-color,#fff);
+  --spotify:#1db954;--higgs:#7c5cff;--steam:#2a9fd6;
+}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:14px 14px calc(90px + env(safe-area-inset-bottom));min-height:100vh}
+body.rtl{direction:rtl}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+h1{font-size:22px;font-weight:700}
+.lang{border:0;background:var(--card);color:var(--fg);border-radius:20px;padding:6px 12px;font-size:14px}
+.hero{display:grid;gap:10px}
+.sec{display:flex;align-items:center;gap:14px;border:0;width:100%;text-align:start;color:var(--fg);
+  background:var(--card);border-radius:16px;padding:18px 16px;font:inherit;border-inline-start:6px solid var(--c)}
+.sec b{display:block;font-size:18px}.sec small{color:var(--hint)}
+.sec .ic{font-size:30px}
+.row{display:flex;align-items:center;gap:12px;width:100%;border:2px solid transparent;color:var(--fg);
+  background:var(--card);border-radius:12px;padding:13px 14px;margin-bottom:8px;font:inherit;text-align:start}
+.row.on{border-color:var(--c)}
+.row img{width:64px;height:30px;object-fit:cover;border-radius:6px;flex:none}
+.row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .p{font-weight:700;white-space:nowrap}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:10px 0}
+.tab{border:0;background:var(--card);color:var(--fg);border-radius:18px;padding:7px 14px;font:inherit;font-size:14px;white-space:nowrap}
+.tab.on{background:var(--steam);color:#fff}
+input{width:100%;border:0;border-radius:12px;background:var(--card);color:var(--fg);padding:12px 14px;font:inherit}
+.muted{color:var(--hint);text-align:center;padding:24px 0}
+h2{font-size:18px;margin:4px 0 12px}
+</style>
+</head>
+<body>
+<header><h1 id="ttl"></h1><button class="lang" id="lang"></button></header>
+<main id="v"></main>
+<script>
+const tg = Telegram.WebApp; tg.ready(); tg.expand();
+const I = {
+ en:{title:"Store",home:"Choose a section",spotify:"Spotify",spotifyD:"Premium plans",higgs:"Higgsfield AI",higgsD:"Credit packs",
+  steam:"Steam Games",steamD:"Search or browse any game",order:"Order",search:"Search a game…",fixed:"Featured",trend:"Trending",
+  pop:"Most popular",none:"No games found",loading:"Loading…",done:"Order created. Continue payment in the chat.",err:"Something went wrong. Try again.",other:"فارسی"},
+ fa:{title:"فروشگاه",home:"یک بخش را انتخاب کنید",spotify:"اسپاتیفای",spotifyD:"پلن‌های پرمیوم",higgs:"هیگزفیلد AI",higgsD:"بسته‌های کردیت",
+  steam:"بازی‌های استیم",steamD:"جستجو یا مرور هر بازی",order:"ثبت سفارش",search:"جستجوی بازی…",fixed:"ویژه",trend:"ترند",
+  pop:"محبوب‌ترین‌ها",none:"بازی‌ای پیدا نشد",loading:"در حال بارگذاری…",done:"سفارش ثبت شد. پرداخت را در چت ادامه دهید.",err:"مشکلی پیش آمد. دوباره تلاش کنید.",other:"English"}
+};
+let L = new URLSearchParams(location.search).get("lang") ||
+        ((tg.initDataUnsafe?.user?.language_code||"").startsWith("fa") ? "fa" : "en");
+let C, view = "home", sel = null, tab = "fixed", list = [], T = null, timer;
+const t = k => I[L][k];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const nm = x => x.name[L] || x.name.en;
+const $ = id => document.getElementById(id);
+const COLORS = {spotify:"var(--spotify)",higgsfield:"var(--higgs)",steam:"var(--steam)"};
+
+function go(v){ view = v; sel = null; tg.MainButton.hide(); render(); }
+tg.BackButton.onClick(() => go("home"));
+
+function pick(kind, id, price){
+  sel = {k:kind, id, price};
+  tg.MainButton.setParams({text:`${t("order")} · ${price} ${C.currency}`, is_visible:true});
+  render(true);
+}
+function rows(items, kind, color){
+  return items.map(i => `<button class="row ${sel&&sel.id==i.id?'on':''}" style="--c:${color}" data-k="${kind}" data-id="${i.id}" data-p="${i.price}">
+    ${i.img?`<img src="${esc(i.img)}" alt="">`:""}<span class="n">${esc(i.name[L]||i.name.en||i.name)}</span><span class="p">${i.price} ${esc(C.currency)}</span></button>`).join("");
+}
+function render(keepScroll){
+  document.body.classList.toggle("rtl", L==="fa");
+  $("ttl").textContent = t("title"); $("lang").textContent = t("other");
+  tg.BackButton[view==="home"?"hide":"show"]();
+  const v = $("v");
+  if(view==="home"){
+    v.innerHTML = `<p class="muted" style="padding:0 0 12px;text-align:start">${t("home")}</p><div class="hero">
+      ${[["spotify","🎧","spotify","spotifyD"],["higgsfield","🎬","higgs","higgsD"],["steam","🎮","steam","steamD"]]
+        .map(([k,ic,a,d])=>`<button class="sec" style="--c:${COLORS[k]}" data-go="${k}"><span class="ic">${ic}</span><span><b>${t(a)}</b><small>${t(d)}</small></span></button>`).join("")}</div>`;
+  } else if(view==="spotify"||view==="higgsfield"){
+    v.innerHTML = `<h2>${t(view==="spotify"?"spotify":"higgs")}</h2>` + rows(C[view].map(i=>({...i,name:i.name})), view, COLORS[view]);
+  } else {
+    const items = tab==="fixed" ? C.steam_fixed : list;
+    v.innerHTML = `<h2>${t("steam")}</h2><input id="q" type="search" placeholder="${t("search")}" autocomplete="off">
+      <div class="tabs">${["fixed","trend","pop"].map(x=>`<button class="tab ${tab===x?'on':''}" data-tab="${x}">${t(x)}</button>`).join("")}</div>
+      <div id="res">${items.length ? rows(items, tab==="fixed"?"steam_fixed":"steam", "var(--steam)") : `<p class="muted">${tab==="fixed"?"":t("none")}</p>`}</div>`;
+    if(window._q) $("q").value = window._q;
+  }
+}
+document.addEventListener("click", async e => {
+  const g = e.target.closest("[data-go]"); if(g){ go(g.dataset.go); if(g.dataset.go==="steam") loadTab("fixed"); return; }
+  const tb = e.target.closest("[data-tab]"); if(tb){ loadTab(tb.dataset.tab); return; }
+  const rw = e.target.closest(".row"); if(rw) pick(rw.dataset.k, rw.dataset.id, +rw.dataset.p);
+});
+document.addEventListener("input", e => {
+  if(e.target.id!=="q") return;
+  clearTimeout(timer); window._q = e.target.value.trim();
+  timer = setTimeout(async () => {
+    if(!window._q) return loadTab("fixed");
+    tab = "search"; sel = null; tg.MainButton.hide(); $("res").innerHTML = `<p class="muted">${t("loading")}</p>`;
+    list = await (await fetch("/api/steam/search?q="+encodeURIComponent(window._q))).json();
+    render();
+  }, 450);
+});
+async function loadTab(x){
+  tab = x; sel = null; window._q = ""; tg.MainButton.hide();
+  if(x==="trend"||x==="pop"){
+    render(); $("res").innerHTML = `<p class="muted">${t("loading")}</p>`;
+    T = T || await (await fetch("/api/steam/trending")).json();
+    list = x==="trend" ? T.trending : T.popular;
+  }
+  render();
+}
+$("lang").onclick = () => { L = L==="en" ? "fa" : "en"; render(); };
+tg.MainButton.onClick(async () => {
+  if(!sel) return;
+  tg.MainButton.showProgress();
+  try{
+    const res = await fetch("/api/order", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({initData:tg.initData, k:sel.k, id:sel.id, lang:L})});
+    if(!(await res.json()).ok) throw 0;
+    tg.showPopup({message:t("done")}, () => tg.close());
+  }catch(_){ tg.MainButton.hideProgress(); tg.showAlert(t("err")); }
+});
+(async () => { C = await (await fetch("/api/catalog")).json(); render(); })();
+</script>
+</body>
+</html>
